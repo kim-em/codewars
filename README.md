@@ -56,6 +56,15 @@ starter-katas/            # ten launch katas (7–4 kyu), CI-verified
 docs/                     # kata-format, solver-guide, trust-model, proposal
 ```
 
+## Lean toolchain
+
+This repository tracks stable Lean releases only (no release candidates); the current
+version is in [`lean-toolchain`](lean-toolchain). It can only move to a version at which
+both [`comparator`](https://github.com/leanprover/comparator) and
+[`lean4export`](https://github.com/leanprover/lean4export) are tagged (see
+[`versions.env`](versions.env)), so it may lag the newest Lean release. It is kept current
+by an AI agent, see [kim-em/toolchain-bumps](https://github.com/kim-em/toolchain-bumps).
+
 ## Trust model (one-paragraph version)
 
 Codewars needs to trust: the Lean kernel, the toolchain build,
