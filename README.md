@@ -8,7 +8,7 @@ Codewars currently supports
 end-of-life. This repo packages everything Codewars' runner team would
 need to drop Lean 4 into their infrastructure:
 
-- pinned toolchain (`leanprover/lean4:v4.30.0`),
+- pinned toolchain (`leanprover/lean4:v4.35.0`),
 - pinned build of [`comparator`](https://github.com/leanprover/comparator)
   + [`lean4export`](https://github.com/leanprover/lean4export) +
   [`landrun`](https://github.com/Zouuup/landrun) (the judging stack
@@ -47,7 +47,7 @@ docker run --rm --network=none \
 
 ```
 versions.env              # All pins (SHAs)
-lean-toolchain            # leanprover/lean4:v4.30.0
+lean-toolchain            # leanprover/lean4:v4.35.0
 scripts/                  # prepare-runner + install-* scripts
 runner/                   # judge entrypoint + adapter + templates
 docker/Dockerfile.slim    # runner image
@@ -55,6 +55,15 @@ examples/                 # example katas (both file conventions)
 starter-katas/            # ten launch katas (7–4 kyu), CI-verified
 docs/                     # kata-format, solver-guide, trust-model, proposal
 ```
+
+## Lean toolchain
+
+This repository tracks stable Lean releases only (no release candidates); the current
+version is in [`lean-toolchain`](lean-toolchain). It can only move to a version at which
+both [`comparator`](https://github.com/leanprover/comparator) and
+[`lean4export`](https://github.com/leanprover/lean4export) are tagged (see
+[`versions.env`](versions.env)), so it may lag the newest Lean release. It is kept current
+by an AI agent, see [kim-em/toolchain-bumps](https://github.com/kim-em/toolchain-bumps).
 
 ## Trust model (one-paragraph version)
 
