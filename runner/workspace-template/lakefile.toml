@@ -1,11 +1,9 @@
 name = "codewars-kata"
-testDriver = "workspace_test"
 
-# IMPORTANT: only the trusted workspace_test target is in defaultTargets.
-# `lake build` (outside comparator) builds the exe — which only imports
-# `Lean` core — and does NOT elaborate user code. User code in
-# Submission.lean is built by comparator inside landrun.
-defaultTargets = ["workspace_test"]
+# This file is trusted: `lake comparator` evaluates it (inside its
+# sandbox) to find the four libraries below. The runner always uses this
+# template, never a submitter-provided lakefile. No executables and no
+# dependencies: the judge is the toolchain's own `lake comparator`.
 
 [leanOptions]
 autoImplicit = false
@@ -21,7 +19,3 @@ name = "Solution"
 
 [[lean_lib]]
 name = "Submission"
-
-[[lean_exe]]
-name = "workspace_test"
-root = "WorkspaceTest"

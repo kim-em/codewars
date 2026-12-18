@@ -85,16 +85,18 @@ Required files:
 
 | File              | Role                                                   |
 |-------------------|--------------------------------------------------------|
-| `lakefile.toml`   | `defaultTargets = ["workspace_test"]`. See template.   |
-| `lean-toolchain`  | `leanprover/lean4:v4.35.0`.                            |
+| `lakefile.toml`   | The four libraries below, nothing else. See template.  |
+| `lake-manifest.json` | Required by `lake comparator`. Copy the example's.  |
+| `lean-toolchain`  | Ignored: the judge overwrites it with the image's pin. |
 | `Challenge.lean`  | Theorem statements with `by sorry` bodies.             |
 | `Solution.lean`   | Same statements; bodies reference `Submission.<name>`. |
 | `Submission.lean` | `namespace Submission ... end Submission`.             |
 | `ChallengeDeps.lean` | Shared imports/defs (may be empty).                 |
-| `WorkspaceTest.lean` | Tiny exe that spawns comparator. Copy verbatim.     |
-| `config.json`     | Comparator config: theorem names, permitted axioms.    |
+| `config.json`     | `lake comparator` config: theorem names, permitted axioms. |
 
-See `examples/comparator-direct/` for the canonical example.
+See `examples/comparator-direct/` for the canonical example. Any
+`.lake` directory in a comparator-direct workspace is deleted before
+judging: `lake comparator` requires a clean build.
 
 ## How the runner detects mode
 
@@ -128,9 +130,8 @@ generates a fixed list.)
   submission for using those axioms, but the author intent should
   be that the spec is honest about what's proved.
 - Don't write theorems whose statements depend on a `def` that
-  itself contains `sorry`. lean4export will embed `sorryAx`
-  references and the diff comparator runs will fail (see
-  `lean-comparator` skill, gotcha #2).
+  itself contains `sorry`. The export will embed `sorryAx`
+  references and comparator's axiom check will fail.
 - Don't `import Mathlib` (or any Mathlib submodule) from
   `Preloaded.lean`. The slim runner image doesn't bundle Mathlib;
   the import will fail with an unresolved-module error.

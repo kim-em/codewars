@@ -26,9 +26,10 @@ on the maintenance burden of the underlying judging stack.
 
 | Image                 | Size    | Contents                                                |
 |-----------------------|---------|---------------------------------------------------------|
-| `codewars-lean4:slim` | 3.85 GB | Lean v4.30.0 + comparator + lean4export + landrun       |
+| `codewars-lean4:slim` | ~4.0 GB | Lean v4.37.1 (judge: built-in `lake comparator`) + bubblewrap |
 
-Size measured by CI on a standard `ubuntu-24.04` runner. The Lean
+Size measured by CI on a standard `ubuntu-24.04` runner (3.85 GB at
+v4.30.0 with the external comparator stack; ~4.0 GB at v4.37.1). The Lean
 toolchain (core stdlib oleans + Lake) dominates.
 
 ### Why no Mathlib image at launch
@@ -44,8 +45,8 @@ wall time was unworkable:
 | (slim, no Mathlib)                  | ~3s                                 |
 
 Lake walks the full ~8500-job dep graph on every invocation, and the
-judging pipeline invokes Lake 3-4 times (workspace_test build, then
-comparator's separate Challenge / Solution / replay phases). Each
+judging pipeline invokes Lake several times (comparator's separate
+dependency-resolution / Challenge / Solution / export phases). Each
 walk costs ~7-10s of file stats + hash checks at the Mathlib import
 size; the per-module compile work itself is only ~5s.
 
@@ -75,16 +76,20 @@ Mathlib wall-time problem.
 ## What this repo provides
 
 - A Docker image (`docker/Dockerfile.slim`) that installs everything
-  the Lean 4 runner needs at pinned SHAs: Lean v4.30.0, comparator,
-  lean4export, landrun. ~3.85 GB.
+  the Lean 4 runner needs at pinned versions: the Lean v4.37.1
+  toolchain, whose Lake includes the judge (`lake comparator`), and
+  bubblewrap 0.12.0 (SHA-256-checked source tarball), the sandbox
+  comparator requires. ~4.0 GB.
+- A seccomp profile (`docker/seccomp-bwrap.json`): Docker's default
+  plus the five syscalls bubblewrap needs to build its sandbox.
 - A `judge` entrypoint (`runner/judge`) that:
   1. Auto-detects which file convention the kata is using.
   2. Translates Codewars-shape katas (`Preloaded.lean` /
      `Solution.lean` / `SolutionTest.lean`) into a comparator
      workspace.
-  3. Builds only the trusted `workspace_test` exe outside the
-     sandbox; the user's `Submission.lean` is elaborated by
-     comparator inside `landrun`.
+  3. Runs `lake comparator` on it. Nothing in the workspace is built
+     outside comparator's bubblewrap sandbox; the user's
+     `Submission.lean` is elaborated only inside it.
   4. Emits `<PASSED::>` / `<FAILED::>` / `<ERROR::>` tokens on the
      legacy Codewars runner protocol.
 - Pinned, SHA-locked preparation scripts that any operator can re-run
@@ -95,9 +100,11 @@ Mathlib wall-time problem.
 
 ## Why this is a credible drop-in
 
-The judging stack — `comparator` + `lean4export` + `landrun` — is
-already in production use at
-https://github.com/kim-em/lean-eval, where it verifies hundreds of
+The judge, `lake comparator`, ships with Lean itself (the standalone
+`leanprover/comparator` it replaces was merged into core at v4.35.0 and
+archived). The same judge with the same bubblewrap pin is already in
+production use at
+https://github.com/leanprover/lean-eval, where it verifies hundreds of
 research-grade Lean 4 proofs against a leaderboard at
 https://lean-lang.org/eval/. The codewars runner here is a
 stripped-down derivative of that infrastructure: same trust model,
@@ -124,10 +131,17 @@ write a Codewars Lean 3 kata can author a Lean 4 kata after reading
   `docker run --network=none` is verified in CI.
 
 - **User code is sandboxed.** Submissions never elaborate outside
-  `landrun`. The `defaultTargets = ["workspace_test"]` setting in the
-  workspace `lakefile.toml` ensures `lake build` outside comparator
-  builds only the trusted exe — see `docs/trust-model.md` for the
-  full anti-cheat surface.
+  comparator's bubblewrap sandbox; the judge runs no other Lake
+  command. See `docs/trust-model.md` for the full anti-cheat surface.
+
+- **Container options.** bubblewrap needs unprivileged user
+  namespaces inside the container, which Docker's defaults forbid.
+  The image is run with `--security-opt seccomp=docker/seccomp-bwrap.json
+  --security-opt systempaths=unconfined` (plus `apparmor=unconfined`
+  and `kernel.apparmor_restrict_unprivileged_userns=0` on Ubuntu
+  hosts), as CI does. Without them the judge refuses with exit 2; it
+  never runs unsandboxed. See `docs/trust-model.md`, "Host
+  requirements".
 
 ## Maintenance shape
 
@@ -138,7 +152,8 @@ consistent with how Lean works upstream:
 - Katas authored against a given image keep working as long as that
   image is available; Codewars chooses when to roll authors forward.
 - New images are produced for new Lean releases (every ~6 weeks).
-  Each one ships its own pinned comparator + lean4export.
+  The judge comes with the toolchain, so a new image is a toolchain
+  bump; there is no separate comparator or exporter to rebuild.
 
 We're happy to maintain this repo and produce new images at each
 upstream Lean release, in exchange for Codewars carrying the

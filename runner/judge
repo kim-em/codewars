@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Top-level entrypoint. Builds the trusted workspace_test exe, then runs
-# comparator (which sandboxes the user's Submission via landrun) and
-# emits a Codewars-format result line.
+# Top-level entrypoint. Lays out a comparator workspace, runs the pinned
+# toolchain's `lake comparator` on it (which builds, exports and replays
+# Challenge and Solution, and with them the user's Submission, inside a
+# bubblewrap sandbox) and emits a Codewars-format result line.
 #
 # Usage:
 #   judge                                       # auto-detect mode in cwd
@@ -15,7 +16,8 @@
 # Exit codes:
 #   0  accepted by comparator
 #   1  rejected (proof wrong / uses disallowed axiom / sorry / etc.)
-#   2  infra error (missing tool, malformed kata, etc.)
+#   2  infra error (missing tool, sandbox cannot start, malformed kata,
+#      etc.). These are `lake comparator`'s own exit codes.
 set -euo pipefail
 
 RUNNER_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,9 +26,33 @@ REPO_ROOT="$(cd "${RUNNER_DIR}/.." && pwd)"
 source "${REPO_ROOT}/versions.env"
 
 # Be tolerant of either prepare-runner.sh-installed binaries or
-# already-on-PATH ones (e.g. when invoked from a dev shell that has
-# lean-eval's installation).
+# already-on-PATH ones (e.g. a dev shell with elan and bwrap installed).
 export PATH="${CODEWARS_BIN_DIR}:${HOME}/.elan/bin:${PATH}"
+
+# The sandbox. Resolved here, before any kata file is looked at, and
+# handed to comparator by absolute path.
+if [ -z "${COMPARATOR_BWRAP:-}" ]; then
+    COMPARATOR_BWRAP="$(command -v bwrap || true)"
+fi
+if [ -z "${COMPARATOR_BWRAP}" ] || [ ! -x "${COMPARATOR_BWRAP}" ]; then
+    echo "<ERROR::>bubblewrap (bwrap) not found; see scripts/install-bwrap.sh." >&2
+    exit 2
+fi
+export COMPARATOR_BWRAP
+
+# Probe that the sandbox can actually start here, with the same mounts and
+# namespaces comparator uses. Without this, a host that forbids user
+# namespaces would surface as comparator's generic "build did not succeed"
+# rejection (exit 1); it is an infra error (exit 2). Comparator never runs
+# unsandboxed either way.
+if ! BWRAP_PROBE="$("${COMPARATOR_BWRAP}" --ro-bind / / --tmpfs /home --tmpfs /root \
+        --tmpfs /run/user --tmpfs /tmp --dev /dev --proc /proc --clearenv \
+        --unshare-all --die-with-parent --new-session -- /bin/true 2>&1)"; then
+    echo "<ERROR::>The bubblewrap sandbox cannot start on this host (infra error, not your code)." >&2
+    echo "${BWRAP_PROBE}" >&2
+    echo "See docs/trust-model.md, \"Host requirements\"." >&2
+    exit 2
+fi
 
 MODE=""
 INDIR=""
@@ -65,6 +91,9 @@ case "${MODE}" in
     comparator-direct)
         # Copy the workspace so we don't mutate the input.
         cp -r "${INDIR}/." "${WORKDIR}/"
+        # `lake comparator` requires a clean build: never reuse a `.lake`
+        # that something else (possibly the submission) wrote.
+        rm -rf "${WORKDIR}/.lake"
         ;;
     *)
         echo "<ERROR::>Unknown --mode: ${MODE}" >&2
@@ -77,23 +106,22 @@ cd "${WORKDIR}"
 # Pin the toolchain (overrides anything in the user-provided workspace).
 cp "${RUNNER_DIR}/workspace-template/lean-toolchain" lean-toolchain
 
-# Build ONLY the trusted exe. defaultTargets in workspace-template/lakefile.toml
-# is set to ["workspace_test"], so this does NOT elaborate Submission.lean.
-# Capture build output for diagnostics.
-BUILD_LOG="${WORKDIR}/.build.log"
-if ! lake build workspace_test >"${BUILD_LOG}" 2>&1; then
-    echo "<ERROR::>workspace_test build failed (infra error, not your code)." >&2
-    cat "${BUILD_LOG}" >&2
+# Comparator resolves dependencies inside its sandbox, which cannot write
+# the project directory, so the workspace must carry a manifest.
+if [ ! -f lake-manifest.json ]; then
+    echo "<ERROR::>workspace has no lake-manifest.json (infra error, not your code)." >&2
     exit 2
 fi
 
-# Now invoke comparator. This is the sandboxed verification step:
-# comparator builds Challenge + Solution + Submission inside landrun,
-# exports them with lean4export, and checks that Solution's theorems
-# match Challenge's statements and use only permitted axioms.
+# The sandboxed verification step. Nothing in the workspace is built or
+# elaborated before this: `lake comparator` builds Challenge, then
+# Solution (and with it Submission) inside bwrap with no network, exports
+# both with the toolchain's leanexport, checks that each named theorem in
+# Solution has Challenge's statement and uses only permitted axioms, and
+# replays the solution through the kernel (leanchecker).
 COMPARATOR_LOG="${WORKDIR}/.comparator.log"
 set +e
-lake env comparator config.json >"${COMPARATOR_LOG}" 2>&1
+lake comparator --config config.json >"${COMPARATOR_LOG}" 2>&1
 COMPARATOR_EXIT=$?
 set -e
 
