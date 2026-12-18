@@ -128,7 +128,7 @@ def main() -> None:
 
     outdir.mkdir(parents=True, exist_ok=True)
 
-    # Workspace template (lakefile.toml, lean-toolchain, WorkspaceTest.lean,
+    # Workspace template (lakefile.toml, lake-manifest.json, lean-toolchain,
     # config.json.tmpl). Copy everything in workspace-template/ to outdir.
     template_dir = Path(__file__).resolve().parent / "workspace-template"
     for p in template_dir.iterdir():

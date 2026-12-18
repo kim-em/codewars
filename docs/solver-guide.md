@@ -27,7 +27,7 @@ yourself** — it would nest inside the runner's, producing
 
 ## What's available
 
-- **Lean v4.35.0**, exactly. Update with each new image.
+- **Lean v4.37.1**, exactly. Update with each new image.
 - **Core Lean 4 only.** No Mathlib, no batteries.
 - The standard tactics are all there: `simp`, `rw`, `omega`, `decide`,
   `induction`, `cases`, `rfl`, `exact`, `apply`, `refine`, `constructor`,
@@ -109,7 +109,7 @@ locally first, then paste once your proof compiles.
 # Install elan if you don't have it.
 curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh
 # Install the kata's toolchain.
-elan toolchain install leanprover/lean4:v4.35.0
+elan toolchain install leanprover/lean4:v4.37.1
 ```
 
 ### Workflow
@@ -120,7 +120,7 @@ elan toolchain install leanprover/lean4:v4.35.0
    ```
 2. Drop in a `lean-toolchain` file:
    ```
-   leanprover/lean4:v4.35.0
+   leanprover/lean4:v4.37.1
    ```
 3. Save the kata's `Preloaded.lean` as `Preloaded.lean`. Make sure its
    declarations are accessible at the top level. (No namespace.)
@@ -144,8 +144,9 @@ elan toolchain install leanprover/lean4:v4.35.0
 ## Why is comparator the judge?
 
 Lean 3 katas trusted the tester to define the kata's tests in a
-sandboxed runtime. Lean 4 katas use **comparator**: it builds your
-solution inside a sandbox (landrun), exports both the kata's trusted
+sandboxed runtime. Lean 4 katas use **comparator** (`lake comparator`,
+part of Lean itself): it builds your solution inside a sandbox
+(bubblewrap), exports both the kata's trusted
 spec and your proof, and verifies via the Lean kernel that you've
 proved the *same* theorem the spec states, using only the permitted
 axioms.
@@ -158,6 +159,6 @@ their tests." If `comparator` accepts your proof, the kernel accepted it.
 ## More
 
 - Repository: <https://github.com/kim-em/codewars>
-- Comparator: <https://github.com/leanprover/comparator>
+- Comparator: `lake comparator --help` (built into Lake since Lean v4.35.0)
 - Lean kata format reference: [`docs/kata-format.md`](kata-format.md)
 - Trust model: [`docs/trust-model.md`](trust-model.md)
