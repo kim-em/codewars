@@ -65,7 +65,10 @@ while [ $# -gt 0 ]; do
 done
 
 INDIR="${INDIR:-$(pwd)}"
-INDIR="$(cd "${INDIR}" && pwd)"
+INDIR="$(cd "${INDIR}" 2>/dev/null && pwd)" || {
+    echo "<ERROR::>Cannot enter kata directory ${INDIR} (infra error, not your code)." >&2
+    exit 2
+}
 
 # Auto-detect mode if not specified.
 if [ -z "${MODE}" ]; then

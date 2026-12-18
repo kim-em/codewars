@@ -68,37 +68,45 @@ jobs:
 
       - name: Negative tests (bad submissions must be rejected)
         run: |
+          # reject <name> <expected text in the verdict line> < Solution.lean
           reject() {
             name="$1"
+            expected="$2"
             dir="$(mktemp -d)"
+            # The judge runs as UID 1100 inside the container.
+            chmod 755 "${dir}"
             cp -r examples/codewars-shape/. "${dir}/"
             cat > "${dir}/Solution.lean"
             set +e
             docker run ${RUN_OPTS} \
               -v "${dir}:/workdir:ro" \
-              codewars-lean4:slim --mode codewars /workdir
-            exit_code=$?
+              codewars-lean4:slim --mode codewars /workdir | tee "${dir}.log"
+            exit_code=${PIPESTATUS[0]}
             set -e
             if [ "${exit_code}" != "1" ]; then
               echo "::error::${name}: expected exit 1 (rejection), got ${exit_code}"
               exit 1
             fi
-            echo "${name}: rejected (exit ${exit_code}), as expected."
+            if ! grep '^<FAILED::>' "${dir}.log" | grep -qF -- "${expected}"; then
+              echo "::error::${name}: verdict does not mention '${expected}'"
+              exit 1
+            fi
+            echo "${name}: rejected (exit ${exit_code}, verdict mentions '${expected}'), as expected."
           }
-          reject sorry <<'EOF'
+          reject sorry "still uses sorry" <<'EOF'
           theorem two_plus_two : (2 : Nat) + 2 = 4 := by sorry
           theorem add_comm_demo (a b : Nat) : a + b = b + a := by sorry
           EOF
-          reject native_decide <<'EOF'
+          reject native_decide "native_decide.ax" <<'EOF'
           theorem two_plus_two : (2 : Nat) + 2 = 4 := by native_decide
           theorem add_comm_demo (a b : Nat) : a + b = b + a := Nat.add_comm a b
           EOF
-          reject local-axiom <<'EOF'
+          reject local-axiom "Submission.cheat" <<'EOF'
           axiom cheat : ∀ a b : Nat, a + b = b + a
           theorem two_plus_two : (2 : Nat) + 2 = 4 := rfl
           theorem add_comm_demo (a b : Nat) : a + b = b + a := cheat a b
           EOF
-          reject write-project-dir <<'EOF'
+          reject write-project-dir "read-only file system" <<'EOF'
           #eval IO.FS.writeFile "Challenge.lean" "theorem two_plus_two : True := trivial\n"
           theorem two_plus_two : (2 : Nat) + 2 = 4 := rfl
           theorem add_comm_demo (a b : Nat) : a + b = b + a := Nat.add_comm a b
